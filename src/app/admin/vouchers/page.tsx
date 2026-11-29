@@ -1,6 +1,6 @@
 import { deleteVoucherAction, toggleVoucherAction } from "@/actions/vouchers";
 import { CopyCode } from "@/components/admin/copy-code";
-import { VoucherForm } from "@/components/admin/voucher-form";
+import { VoucherCreate } from "@/components/admin/voucher-create";
 import { PageHeader, Panel } from "@/components/portal/shell";
 import { CustomerQuotation, User, Voucher } from "@/db";
 import { formatDateLong } from "@/lib/format";
@@ -22,12 +22,11 @@ export default async function VouchersPage() {
 
   return (
     <>
-      <PageHeader title="Vouchers" subtitle="Each voucher is made for one advertiser and works once. Send them the code; they enter it while creating a quotation." />
-      {/* side by side only on wide screens; below that the form sits on top so the five-column table keeps its full width */}
-      <div className="grid gap-6 px-6 py-6 md:px-8 2xl:grid-cols-[minmax(0,1fr)_420px]">
+      <PageHeader title="Vouchers" subtitle="Each voucher is made for one advertiser and works once. Send them the code; they enter it while creating a quotation." actions={<VoucherCreate />} />
+      <div className="px-6 py-6 md:px-8">
         <Panel title={`Vouchers (${vouchers.length})`}>
           {vouchers.length === 0 ? (
-            <p className="py-8 text-center text-[14px] text-ink-soft">No vouchers yet. Create the first one on the right.</p>
+            <p className="py-10 text-center text-[14px] text-ink-soft">No vouchers yet. Use “Create voucher” to make the first one.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] text-[13.5px]" data-testid="voucher-table">
@@ -78,7 +77,6 @@ export default async function VouchersPage() {
             </div>
           )}
         </Panel>
-        <div className="order-first 2xl:order-last"><Panel title="New voucher"><div className="max-w-[640px]"><VoucherForm /></div></Panel></div>
       </div>
     </>
   );

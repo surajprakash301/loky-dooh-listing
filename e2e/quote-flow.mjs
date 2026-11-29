@@ -29,13 +29,19 @@ await admin.goto(`${BASE}/login`);
 await admin.fill('input[name="username"]', "admin"); await admin.fill('input[name="password"]', "Admin@12345");
 await Promise.all([admin.waitForURL((u) => !u.pathname.startsWith("/login")), admin.click('button[type="submit"]')]);
 await admin.goto(`${BASE}/admin/vouchers`);
-await admin.waitForSelector('[data-testid="advertiser-picker"]');
+ok("admin: the voucher list is the page, with a Create voucher button and no form until it is pressed", (await admin.locator('[data-testid="new-voucher"]').count()) === 1 && (await admin.locator('[data-testid="voucher-form"]').count()) === 0);
+await admin.click('[data-testid="new-voucher"]');
+await admin.waitForSelector('[data-testid="voucher-dialog"] [data-testid="advertiser-picker"]');
 await admin.click('[data-testid="voucher-form"] button[type="submit"]');
 await admin.waitForSelector("text=Title is required");
 ok("admin: a voucher without a title or an advertiser is rejected", (await admin.locator("text=Choose the advertiser this voucher is for").count()) === 1);
+await admin.keyboard.press("Escape");
+await admin.locator('[data-testid="voucher-dialog"]').waitFor({ state: "detached" });
+ok("admin: Escape closes the dialog", true);
 /** Creates a voucher for the advertiser found by `search` (or the first advertiser not matching `notPhone`) and returns its code. */
 async function createVoucher(title, { search = "", notPhone = null } = {}) {
   await admin.goto(`${BASE}/admin/vouchers`);
+  await admin.click('[data-testid="new-voucher"]');
   await admin.waitForSelector('[data-testid="advertiser-search"]');
   await admin.waitForSelector('[data-testid^="advertiser-"][role="option"]');
   if (search) {
@@ -48,8 +54,13 @@ async function createVoucher(title, { search = "", notPhone = null } = {}) {
   await admin.waitForSelector('[data-testid="advertiser-chosen"]');
   await admin.fill('input[name="title"]', title); await admin.fill('input[name="subtitle"]', "Automated test voucher"); await admin.fill('input[name="discountPct"]', "10");
   await admin.click('[data-testid="voucher-form"] button[type="submit"]');
-  await admin.waitForSelector('[data-testid="voucher-form"] [data-testid="voucher-code"]');
-  return { code: (await admin.locator('[data-testid="voucher-form"] [data-testid="voucher-code"]').textContent()).trim(), who };
+  await admin.waitForSelector('[data-testid="voucher-created"] [data-testid="voucher-code"]');
+  const code = (await admin.locator('[data-testid="voucher-created"] [data-testid="voucher-code"]').textContent()).trim();
+  // the list behind the dialog already has the new voucher, before any reload
+  const listed = (await admin.locator(`[data-testid="voucher-table"] tr:has-text("${code}")`).count()) === 1;
+  await admin.click('[data-testid="voucher-done"]');
+  await admin.locator('[data-testid="voucher-dialog"]').waitFor({ state: "detached" });
+  return { code, who, listed };
 }
 await ctx.clearCookies();
 
@@ -237,6 +248,7 @@ for (let i = 0; i < 5; i++) {
 const mine = await createVoucher(vTitle, { search: phone });
 ok(`admin: searching by mobile finds the advertiser and creates a voucher with a unique code (${mine.code})`, /^LOKY-[A-Z2-9]{6}$/.test(mine.code) && mine.who.includes(phone), `${mine.code} / ${mine.who}`);
 const myRow = admin.locator(`tr:has-text("${mine.code}")`);
+ok("admin: the new voucher appears in the list as soon as it is created", mine.listed);
 ok("admin: the list shows the code, the advertiser and Active", (await myRow.textContent()).includes(phone) && (await myRow.textContent()).includes("Abhinav Verma") && (await myRow.textContent()).includes("Active"));
 await myRow.locator('[data-testid="copy-code"]').click();
 ok("admin: the copy button puts the code on the clipboard", (await admin.evaluate(() => navigator.clipboard.readText())) === mine.code && (await myRow.locator('[data-testid="copy-code"]').textContent()).includes("Copied"));
@@ -246,6 +258,7 @@ const others = await createVoucher(`${vTitle} other`, { notPhone: phone });
 ok(`admin: a voucher for a different advertiser (${others.who.slice(0, 30)})`, others.code !== mine.code && !others.who.includes(phone));
 // the picker pages through a long advertiser list as it is scrolled
 await admin.goto(`${BASE}/admin/vouchers`);
+await admin.click('[data-testid="new-voucher"]');
 await admin.waitForSelector('[role="option"]');
 const firstPage = await admin.locator('[role="option"]').count();
 if (firstPage >= 20) {
