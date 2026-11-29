@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 import { quoteLinesAction } from "@/actions/quote";
 import { campaign, useCampaign } from "@/lib/campaign-store";
 import { formatImpressions } from "@/lib/format";
+import { CAMPAIGN_REVIEW_PATH } from "@/lib/routes";
 import type { QuoteLine } from "@/services/quotes";
 
 /**
  * Campaign draft bar in the reference platform's layout: selected screens as removable chips,
- * totals on the right, and the way into the quotation builder. Hidden while nothing is selected.
+ * totals on the right, and the way into the campaign summary. Hidden while nothing is selected.
  */
 export function CampaignBar() {
   const codes = useCampaign();
@@ -75,8 +76,8 @@ export function CampaignBar() {
             <p className="text-[#64748b]"><span className="font-semibold text-[#212121]">₹{perMonth.toLocaleString("en-IN")}</span>/month</p>
             <p className="text-[#64748b]"><span className="font-semibold text-[#212121]">{formatImpressions(reach)}</span> footfall/day</p>
           </div>
-          <Link href="/quote/new" className="btn-loky-cta inline-flex h-10 items-center justify-center rounded-lg border border-b-[3px] border-black/80 px-4 text-[13px] font-semibold whitespace-nowrap text-white" data-testid="create-quotation">
-            Create quotation
+          <Link href={CAMPAIGN_REVIEW_PATH} className="btn-loky-cta inline-flex h-10 items-center justify-center rounded-lg border border-b-[3px] border-black/80 px-4 text-[13px] font-semibold whitespace-nowrap text-white" data-testid="review-campaign">
+            Review &amp; continue
           </Link>
         </div>
       </div>

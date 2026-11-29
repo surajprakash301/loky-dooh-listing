@@ -55,9 +55,9 @@ type Prefill = { name?: string; email?: string; phone?: string };
 
 const inr = (n: number) => formatINR(n, { space: true });
 
-export function QuoteBuilder({ prefill, signedIn, vouchers = [] }: { prefill: Prefill; signedIn: boolean; vouchers?: VoucherView[] }) {
+export function QuoteBuilder({ prefill, signedIn, vouchers = [], initialMonths = 1 }: { prefill: Prefill; signedIn: boolean; vouchers?: VoucherView[]; /** carried over from the campaign summary */ initialMonths?: number }) {
   const codes = useCampaign();
-  const [months, setMonths] = useState<number>(1);
+  const [months, setMonths] = useState<number>(initialMonths);
   const [slot, setSlot] = useState<number>(20);
   const [lines, setLines] = useState<QuoteLine[] | null>(null);
   const [pending, start] = useTransition();

@@ -3,14 +3,16 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { ExternalLink, Expand, Info, MapPin, X } from "lucide-react";
+import { ExternalLink, Expand, Info, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AddToCampaignButton } from "@/components/campaign/add-button";
-import { FilterMenu } from "@/components/listing/filter-menu";
+import { MapLoadBoundary } from "@/components/listing/map-load-boundary";
+import { ScreenFilterBar } from "@/components/listing/screen-filter-bar";
 import type { Bounds, MapSite } from "@/components/listing/leaflet-map";
 import { useCampaign } from "@/lib/campaign-store";
 import { type Billboard, formatINR } from "@/lib/data";
 import { formatImpressions } from "@/lib/format";
+import { matchesFilters, useScreenFilters } from "@/lib/screen-filters";
 import { cn } from "@/lib/utils";
 
 const LeafletMap = dynamic(() => import("@/components/listing/leaflet-map").then((m) => m.LeafletMap), {
@@ -100,10 +102,7 @@ function Price({ b, size = "md" }: { b: Billboard; size?: "sm" | "md" }) {
 export function MapExplorer({ items }: { items: Billboard[] }) {
   const selected = useCampaign();
   const located = useMemo(() => items.filter(hasCoords), [items]);
-  const [area, setArea] = useState<string[]>([]);
-  const [display, setDisplay] = useState<string[]>([]);
-  const [tier, setTier] = useState<string[]>([]);
-  const [size, setSize] = useState<string[]>([]);
+  const { filters, update, clear } = useScreenFilters();
   const [keyOpen, setKeyOpen] = useState(false);
   const [sort, setSort] = useState<Sort>("reach");
   const [bounds, setBounds] = useState<Bounds | null>(null);
@@ -112,13 +111,7 @@ export function MapExplorer({ items }: { items: Billboard[] }) {
 
   const [fitKey, setFitKey] = useState(0);
 
-  const areas = useMemo(() => Array.from(new Set(located.map((b) => b.locality))).sort(), [located]);
-  const sizes = useMemo(() => Array.from(new Set(located.map((b) => b.sizeFt ?? ""))).filter(Boolean).sort(), [located]);
-  const displays = useMemo(() => Array.from(new Set(located.map((b) => b.screenType ?? ""))).filter(Boolean).sort(), [located]);
-  const filtered = useMemo(
-    () => located.filter((b) => (!area.length || area.includes(b.locality)) && (!display.length || display.includes(b.screenType ?? "")) && (!tier.length || tier.includes(b.tier)) && (!size.length || size.includes(b.sizeFt ?? ""))),
-    [located, area, display, tier, size],
-  );
+  const filtered = useMemo(() => located.filter((b) => matchesFilters(b, filters)), [located, filters]);
   const sites: MapSite[] = useMemo(() => filtered.map((b) => ({ code: b.code, name: b.name, locality: b.locality, lat: b.lat, lng: b.lng, reach: b.reach ?? 0, screens: screenCount(b.name) })), [filtered]);
   const inView = useMemo(() => {
     const list = bounds ? filtered.filter((b) => b.lat <= bounds.north && b.lat >= bounds.south && b.lng <= bounds.east && b.lng >= bounds.west) : filtered;
@@ -135,39 +128,19 @@ export function MapExplorer({ items }: { items: Billboard[] }) {
     });
   }, [filtered]);
   const activeSite = filtered.find((b) => b.code === active) ?? null;
-  const city = located[0]?.city ?? "India";
   const screens = filtered.reduce((n, b) => n + screenCount(b.name), 0);
   const screensInView = inView.reduce((n, b) => n + screenCount(b.name), 0);
 
   return (
-    <div className="relative h-[calc(100dvh-72px)] min-h-[560px] overflow-hidden bg-[#eef2ee]" data-testid="map-explorer">
+    <div className="relative h-[calc(100dvh/var(--page-zoom)-72px)] min-h-[560px] overflow-hidden bg-[#eef2ee]" data-testid="map-explorer">
       <div className="absolute inset-0">
-        <LeafletMap sites={sites} selected={selected} active={active} onActive={setActive} onBounds={(b) => setBounds(b)} fitKey={fitKey} focus={focus} corridors={corridors} />
+        <MapLoadBoundary>
+          <LeafletMap sites={sites} selected={selected} active={active} onActive={setActive} onBounds={(b) => setBounds(b)} fitKey={fitKey} focus={focus} corridors={corridors} />
+        </MapLoadBoundary>
       </div>
 
       {/* floating filter bar */}
-      <div className="absolute inset-x-3 top-3 z-[550] flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white/95 px-3 py-2 shadow-[0_6px_20px_rgba(0,0,0,0.10)] backdrop-blur">
-        <span className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[#e4e7ec] bg-[#f8f9fb] px-3.5 text-[13px] font-bold whitespace-nowrap text-[#121212]">
-          <MapPin className="size-3.5 text-coral" /> <b>{city}</b> <span className="font-semibold text-[#667085]">· {filtered.length} site{filtered.length === 1 ? "" : "s"} · {screens} screens</span>
-        </span>
-        <FilterMenu label="Area" options={areas.map((a) => ({ id: a, label: a, hint: `${located.filter((b) => b.locality === a).length} site${located.filter((b) => b.locality === a).length === 1 ? "" : "s"}` }))} selected={area} onChange={setArea} />
-        <FilterMenu label="Display" options={displays.map((d) => ({ id: d, label: d, hint: d === "LED" ? "Large outdoor LED" : d === "LCD" ? "Standee and indoor LCD" : undefined }))} selected={display} onChange={setDisplay} />
-        <FilterMenu label="Size" options={sizes.map((d) => ({ id: d, label: d }))} selected={size} onChange={setSize} />
-        <FilterMenu label="Partner" options={[{ id: "exclusive", label: "Loky Exclusive", hint: "Owned and run by Loky" }, { id: "partner", label: "Loky Partner", hint: "Verified partner screens" }, { id: "operated", label: "Loky Operated", hint: "Operated by Loky for the owner" }]} selected={tier} onChange={setTier} />
-        {area.length + display.length + size.length + tier.length > 0 && (
-          <button type="button" onClick={() => { setArea([]); setDisplay([]); setSize([]); setTier([]); }} className="shrink-0 px-2 text-[13px] font-bold whitespace-nowrap text-green hover:underline">
-            Clear all
-          </button>
-        )}
-        <Link
-          href="/quote/new"
-          className={cn("ml-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-[13px] font-bold whitespace-nowrap", selected.length ? "btn-loky-cta" : "border border-[#e4e7ec] bg-[#f2f4f7] text-[#475467] hover:bg-[#e9ecf0]")}
-          data-testid="campaign-count"
-        >
-          Campaign
-          <span className={cn("rounded-full px-1.5 text-[12px]", selected.length ? "bg-white/20" : "bg-white")}>{selected.length}</span>
-        </Link>
-      </div>
+      <ScreenFilterBar items={located} siteCount={filtered.length} screenCount={screens} filters={filters} onChange={update} onClear={clear} campaignCount={selected.length} className="absolute inset-x-3 top-3 z-[550]" />
 
       {/* floating site list */}
       <aside aria-label="Screens in this view" className="absolute top-[84px] bottom-3 left-3 z-[500] hidden w-[372px] flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[0_8px_24px_rgba(16,24,40,0.10)] lg:flex" data-testid="map-panel">

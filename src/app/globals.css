@@ -320,3 +320,19 @@ body.has-campaign-bar { padding-bottom: 92px; }
 body.has-campaign-bar { padding-bottom: 150px; }
 .loky-cluster.lk-green { background: #10ad5d; border-width: 2px; }
 .loky-cluster.lk-green span { display: none; }
+
+/* Laptop screens (1024–1679px wide) draw the marketplace pages at 90%, as the reference platform does, so a
+   1440px laptop at 100% browser zoom fits two listing cards and the full map above the fold. Phones and large
+   monitors stay at 100%. Only pages with the marketplace header scale; the home page and the vendor, admin,
+   rep and agency portals are untouched. Zoom also shrinks vh units, so full-height layouts divide by --page-zoom. */
+:root { --page-zoom: 1; }
+@media (min-width: 1024px) and (max-width: 1679px) {
+  html:has(header[data-site-header]) { --page-zoom: 0.9; zoom: var(--page-zoom); }
+  html:has(header[data-site-header]) .min-h-screen { min-height: calc(100vh / var(--page-zoom)); }
+}
+@media print {
+  html:has(header[data-site-header]) { --page-zoom: 1; zoom: 1; }
+}
+/* The map runs at 100% inside the scaled page: Leaflet measures the pointer in screen pixels, so a scaled
+   container would drag and zoom off-target. Percentage sizes still fill the parent box. */
+.page-unzoom { zoom: calc(1 / var(--page-zoom)); }

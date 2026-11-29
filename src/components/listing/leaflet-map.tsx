@@ -194,5 +194,5 @@ export function LeafletMap({ sites, selected, active, onActive, onBounds, fitKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  return <div ref={el} className="h-full w-full" data-testid="leaflet-map" />;
+  return <div ref={el} className="page-unzoom h-full w-full" data-testid="leaflet-map" />;
 }

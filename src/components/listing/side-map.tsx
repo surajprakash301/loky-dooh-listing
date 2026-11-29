@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import type { MapSite } from "@/components/listing/leaflet-map";
+import { MapLoadBoundary } from "@/components/listing/map-load-boundary";
 import { screenCount } from "@/components/listing/map-explorer";
 import { useCampaign } from "@/lib/campaign-store";
 import type { Billboard } from "@/lib/data";
@@ -25,7 +26,9 @@ export function SideMap({ items, className }: { items: Billboard[]; className?: 
   if (sites.length === 0) return null;
   return (
     <div className={cn("relative isolate overflow-hidden rounded-2xl border border-[#e0e0e0] bg-white", className)} data-testid="side-map">
-      <LeafletMap sites={sites} selected={selected} active={null} onActive={(code) => code && router.push(`/billboard/${code}`)} onBounds={() => {}} fitKey={sites.length} focus={null} floatingPanel={false} />
+      <MapLoadBoundary>
+        <LeafletMap sites={sites} selected={selected} active={null} onActive={(code) => code && router.push(`/billboard/${code}`)} onBounds={() => {}} fitKey={sites.length} focus={null} floatingPanel={false} />
+      </MapLoadBoundary>
     </div>
   );
 }

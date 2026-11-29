@@ -60,7 +60,7 @@ await page.screenshot({ path: `${SHOTS}/map-zoomed.png` });
 // add from the popup and from the panel
 await page.locator('[data-testid="site-popup"] [data-testid="add-00018"]').click();
 await page.locator('[data-testid="site-00027"] [data-testid="add-00027"]').click();
-ok("campaign pill shows 2 and leads to the quotation", (await page.locator('[data-testid="campaign-count"]').textContent()).includes("2") && (await page.locator('[data-testid="campaign-count"]').getAttribute("href")) === "/quote/new");
+ok("campaign pill shows 2 and leads to the campaign summary", (await page.locator('[data-testid="campaign-count"]').textContent()).includes("2") && (await page.locator('[data-testid="campaign-count"]').getAttribute("href")) === "/create-campaign/review");
 ok("campaign bar appears", await page.locator('[data-testid="campaign-bar"]').isVisible());
 
 // "Show all" brings everything back
@@ -69,6 +69,8 @@ await page.waitForTimeout(1200);
 ok("show all restores the full list", (await panelCount()) === all);
 
 // clicking a pin on the map selects it
+// with many sites everything may be clustered at the fitted zoom: open a cluster first
+for (let i = 0; i < 5 && (await page.locator(".loky-pin").count()) === 0; i++) { await page.locator(".loky-cluster").first().click({ force: true }); await page.waitForTimeout(1500); }
 await page.locator(".loky-pin").first().click({ force: true });
 await page.waitForTimeout(400);
 ok("pin click opens a popup", await page.locator('[data-testid="site-popup"]').isVisible());
@@ -80,8 +82,55 @@ await page.waitForTimeout(300);
 ok("list view: selection persists and grows to 3", (await page.locator('[data-testid="campaign-bar"]').textContent()).includes("3"));
 
 /* ---------- 3. quotation builder ---------- */
-await page.click('[data-testid="create-quotation"]');
-await page.waitForURL("**/quote/new");
+// filter bar on the listing: shared with the map, filters live in the address bar
+ok("listing has the shared filter bar and no category row", (await page.locator('[data-testid="screen-filter-bar"]').count()) === 1 && (await page.locator("text=Popular localities").count()) === 0);
+const cardsAll = await page.locator('[data-testid^="add-"]').count();
+await page.click('[data-testid="filter-area"] button');
+await page.locator('[data-testid="filter-area"] [role="menuitemcheckbox"]').first().click();
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => new URLSearchParams(location.search).has("area"));
+const cardsArea = await page.locator('[data-testid^="add-"]').count();
+ok(`area filter narrows the list and is written to the URL (${cardsArea} of ${cardsAll})`, cardsArea > 0 && cardsArea < cardsAll, page.url());
+await page.reload();
+await page.waitForSelector('[data-testid="screen-filter-bar"]');
+ok("filter survives a refresh", (await page.locator('[data-testid^="add-"]').count()) === cardsArea);
+await page.click('[data-testid="view-grid"]');
+await page.waitForSelector('[data-testid="listing-grid"]');
+ok("grid switches in place and keeps the filter", new URL(page.url()).searchParams.get("view") === "grid" && new URL(page.url()).searchParams.has("area") && (await page.locator('[data-testid="side-map"]').count()) === 0);
+await page.click('[data-testid="view-map"]');
+await page.waitForSelector('[data-testid="map-explorer"]');
+ok("map opens in place with the same filter", new URL(page.url()).searchParams.has("area"));
+await page.click('[data-testid="clear-filters"]');
+await page.waitForFunction(() => !new URLSearchParams(location.search).has("area"));
+await page.goto(`${BASE}/listing?locality=${encodeURIComponent("Boring Road")}`);
+await page.waitForSelector('[data-testid="screen-filter-bar"]');
+ok("old ?locality= links still select that area", (await page.locator('[data-testid="filter-area"]').textContent()).includes("Boring Road") || (await page.locator('[data-testid="no-results"]').count()) === 1);
+await page.goto(`${BASE}/listing`);
+
+/* ---------- 2b. campaign summary ---------- */
+await page.waitForSelector('[data-testid="review-campaign"]');
+ok("draft bar says Review & continue", (await page.locator('[data-testid="review-campaign"]').textContent()).includes("Review"));
+await page.click('[data-testid="review-campaign"]');
+await page.waitForURL("**/create-campaign/review");
+await page.waitForSelector('[data-testid="campaign-summary"]');
+ok("summary lists all 3 screens", (await page.locator('[data-testid^="summary-item-"]').count()) === 3);
+ok("summary shows the progress steps", (await page.locator('[data-testid="campaign-steps"]').textContent()).includes("Campaign summary"));
+const est = async () => (await page.locator('[data-testid="campaign-summary"] aside').first().textContent()).match(/Estimated total[^₹]*₹\s?([\d,]+)/)[1];
+const est1 = await est();
+await page.click('[data-testid="estimate-3"]');
+await page.waitForFunction((t) => !document.querySelector('[data-testid="campaign-summary"] aside')?.textContent.includes(t), est1);
+ok(`3-month estimate differs from 1 month (${est1} → ${await est()})`, (await est()) !== est1);
+// untick one: the total drops and the note says it will be left out
+const est3 = await est();
+await page.locator('[data-testid="summary-item-00010"] input[type="checkbox"]').uncheck();
+ok("unticking a screen lowers the estimate", (await est()) !== est3 && (await page.locator("text=unticked screen").count()) === 1);
+await page.locator('[data-testid="summary-item-00010"] input[type="checkbox"]').check();
+await page.click('[data-testid="summary-continue"]');
+await page.waitForURL("**/quote/new?months=3");
+await page.waitForSelector('[data-testid="line-00018"]');
+ok("quotation form opens on the duration chosen in the summary", (await page.locator('[data-testid="months-3"]').getAttribute("class")).includes("bg-green"));
+await page.click('[data-testid="months-1"]');
+await page.waitForTimeout(600);
 await page.waitForSelector('[data-testid="line-00018"]');
 ok("builder prices all 3 billboards", (await page.locator('tr[data-testid^="line-"]').count()) === 3);
 const total1 = await page.locator('[data-testid="grand-total"]').textContent();
