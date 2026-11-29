@@ -7,7 +7,7 @@ const FK = { type: DataTypes.INTEGER, allowNull: false } as const;
 const MONEY = { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 } as const;
 const TS = { createdAt: DataTypes.DATE(3), updatedAt: DataTypes.DATE(3) };
 
-/* ---------- vouchers: admin-made percentage discounts advertisers can apply to a quotation ---------- */
+/* ---------- vouchers: an admin-made percentage discount for ONE advertiser, redeemed once with its code ---------- */
 export class Voucher extends Model<InferAttributes<Voucher>, InferCreationAttributes<Voucher>> {
   declare id: CreationOptional<number>;
   declare title: string;
@@ -15,6 +15,12 @@ export class Voucher extends Model<InferAttributes<Voucher>, InferCreationAttrib
   declare subtitle: string | null;
   declare discountPct: number;
   declare isActive: CreationOptional<boolean>;
+  /** What the advertiser types on the quotation form, e.g. LOKY-7KQ2MX. Null only on vouchers made before codes existed. */
+  declare code: string | null;
+  /** The one advertiser (customer user) who may redeem this voucher. */
+  declare userId: ForeignKey<User["id"]> | null;
+  /** Set when the advertiser's quotation is created; a used voucher cannot be applied again. */
+  declare usedAt: CreationOptional<Date | null>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 }
@@ -25,6 +31,9 @@ Voucher.init(
     subtitle: { type: DataTypes.STRING(160), allowNull: true },
     discountPct: { type: DataTypes.DECIMAL(5, 2), allowNull: false },
     isActive: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    code: { type: DataTypes.STRING(24), allowNull: true, unique: true },
+    userId: { type: DataTypes.INTEGER, allowNull: true },
+    usedAt: { type: DataTypes.DATE(3), allowNull: true },
     ...TS,
   },
   { sequelize, modelName: "Voucher", tableName: "vouchers" },

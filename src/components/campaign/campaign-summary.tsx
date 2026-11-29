@@ -136,7 +136,7 @@ function CartItem({ line, checked, onToggle }: { line: QuoteLine; checked: boole
 }
 
 const NEXT_POINTS = [
-  { title: "Choose slot and voucher next", body: "Pick a 10, 20 or 30 second slot and apply any running voucher on the quotation form." },
+  { title: "Choose slot and voucher next", body: "Pick a 10, 20 or 30 second slot and enter your voucher code on the quotation form." },
   { title: "Free branded quotation", body: "Add your brand name and logo; the quotation is ready to print or share with a link." },
   { title: "LOKY campaign desk", body: "Our team checks availability and creatives before your campaign goes live." },
 ];

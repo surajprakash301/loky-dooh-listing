@@ -3,9 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Check, Map as MapIcon, TicketPercent, Trash2 } from "lucide-react";
+import { Suspense } from "react";
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { createQuotationAction, quoteLinesAction } from "@/actions/quote";
+import { checkVoucherAction, createQuotationAction, quoteLinesAction } from "@/actions/quote";
 import { idle } from "@/actions/types";
+import { AdvertiserLogin } from "@/components/auth/advertiser-login";
 import { Field, Notice, SubmitButton, TextInput } from "@/components/portal/form";
 import { campaign, useCampaign } from "@/lib/campaign-store";
 import { GST_PCT, QUOTE_MONTHS, SLOT_SECONDS } from "@/lib/domain";
@@ -55,7 +57,7 @@ type Prefill = { name?: string; email?: string; phone?: string };
 
 const inr = (n: number) => formatINR(n, { space: true });
 
-export function QuoteBuilder({ prefill, signedIn, vouchers = [], initialMonths = 1 }: { prefill: Prefill; signedIn: boolean; vouchers?: VoucherView[]; /** carried over from the campaign summary */ initialMonths?: number }) {
+export function QuoteBuilder({ prefill, signedIn, initialMonths = 1 }: { prefill: Prefill; signedIn: boolean; /** carried over from the campaign summary */ initialMonths?: number }) {
   const codes = useCampaign();
   const [months, setMonths] = useState<number>(initialMonths);
   const [slot, setSlot] = useState<number>(20);
@@ -76,8 +78,22 @@ export function QuoteBuilder({ prefill, signedIn, vouchers = [], initialMonths =
   }, [codes, months, slot]);
 
   const priced = codes.length === 0 ? [] : lines;
-  const [voucherId, setVoucherId] = useState<number | null>(null);
-  const voucher = vouchers.find((v) => v.id === voucherId) ?? null;
+  // A voucher is personal: the advertiser types the code they were sent and the server says whether it is theirs and unused.
+  const [voucher, setVoucher] = useState<VoucherView | null>(null);
+  const [code, setCode] = useState("");
+  const [voucherError, setVoucherError] = useState<{ message: string; signIn?: boolean } | null>(null);
+  const [checking, startCheck] = useTransition();
+  const applyVoucher = () =>
+    startCheck(async () => {
+      const result = await checkVoucherAction(code);
+      if (result.ok) {
+        setVoucher(result.voucher);
+        setVoucherError(null);
+      } else {
+        setVoucher(null);
+        setVoucherError({ message: result.error, signIn: result.signIn });
+      }
+    });
   const subtotal = (priced ?? []).reduce((n, l) => n + l.lineTotal, 0);
   const discount = voucher ? Math.round((subtotal * voucher.discountPct) / 100) : 0;
   const gst = Math.round((subtotal - discount) * GST_PCT) / 100;
@@ -102,7 +118,7 @@ export function QuoteBuilder({ prefill, signedIn, vouchers = [], initialMonths =
       <input type="hidden" name="codes" value={JSON.stringify(codes)} />
       <input type="hidden" name="months" value={months} />
       <input type="hidden" name="slotSeconds" value={slot} />
-      <input type="hidden" name="voucherId" value={voucherId ?? ""} />
+      <input type="hidden" name="voucherCode" value={voucher?.code ?? ""} />
 
       <div className="min-w-0">
         <div className="flex flex-wrap items-end gap-6 rounded-2xl border border-line bg-white p-5">
@@ -184,29 +200,43 @@ export function QuoteBuilder({ prefill, signedIn, vouchers = [], initialMonths =
         </div>
 
         <section className="mt-5 rounded-2xl border border-line bg-white p-5" data-testid="voucher-section">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-[15px] font-bold"><TicketPercent className="size-5 text-green" /> Apply a voucher</h2>
-            {voucher && <button type="button" onClick={() => setVoucherId(null)} className="text-[12.5px] font-semibold text-ink-soft hover:text-ink hover:underline">Remove voucher</button>}
-          </div>
-          {vouchers.length === 0 ? (
-            <p className="mt-2 text-[13px] text-ink-soft">No vouchers are running right now.</p>
+          <h2 className="flex items-center gap-2 text-[15px] font-bold"><TicketPercent className="size-5 text-green" /> Have a voucher code?</h2>
+          <p className="mt-1 text-[13px] text-ink-soft">Enter the code the Loky team sent you. A voucher is made for one advertiser and works once.</p>
+          {voucher ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-green bg-green/10 px-3.5 py-3" data-testid="voucher-applied">
+              <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-green text-[13px] leading-none font-black text-white">{voucher.discountPct}%</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-bold">{voucher.title} <span className="font-mono text-[12px] font-semibold text-ink-soft">{voucher.code}</span></span>
+                <span className="block truncate text-[12px] text-ink-soft">{voucher.subtitle ?? `${voucher.discountPct}% off this quotation`}</span>
+              </span>
+              <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-green px-3 text-[12px] font-bold whitespace-nowrap text-white"><Check className="size-3.5" strokeWidth={3} /> Applied</span>
+              <button type="button" onClick={() => { setVoucher(null); setCode(""); }} className="shrink-0 text-[12.5px] font-semibold whitespace-nowrap text-ink-soft hover:text-ink hover:underline">Remove voucher</button>
+            </div>
           ) : (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {vouchers.map((v) => {
-                const on = v.id === voucherId;
-                return (
-                  <button key={v.id} type="button" aria-pressed={on} onClick={() => setVoucherId(on ? null : v.id)} data-testid={`voucher-${v.id}`} className={cn("flex items-center gap-3 rounded-xl border border-dashed px-3.5 py-3 text-left", on ? "border-green bg-green/10" : "border-ink/25 bg-page hover:border-green")}>
-                    <span className={cn("grid size-11 shrink-0 place-items-center rounded-lg text-[13px] leading-none font-black", on ? "bg-green text-white" : "bg-white text-green ring-1 ring-green/40")}>{v.discountPct}%</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-bold">{v.title}</span>
-                      <span className="block truncate text-[12px] text-ink-soft">{v.subtitle ?? `${v.discountPct}% off this quotation`}</span>
-                    </span>
-                    <span className={cn("inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-bold whitespace-nowrap", on ? "bg-green text-white" : "border border-ink/25 bg-white text-ink")}>
-                      {on ? <><Check className="size-3.5" strokeWidth={3} /> Applied</> : "Apply"}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="mt-3 flex flex-wrap items-start gap-2">
+              <input
+                value={code}
+                onChange={(e) => { setCode(e.target.value.toUpperCase()); setVoucherError(null); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (code.trim()) applyVoucher(); } }}
+                placeholder="e.g. LOKY-7KQ2MX"
+                maxLength={24}
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="Voucher code"
+                aria-invalid={!!voucherError}
+                className={cn("h-11 w-full max-w-[280px] rounded-lg border bg-white px-3 font-mono text-[14px] font-semibold tracking-wide uppercase outline-none placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:normal-case focus:border-green", voucherError ? "border-coral" : "border-ink/25")}
+                data-testid="voucher-code-input"
+              />
+              <button type="button" onClick={applyVoucher} disabled={!code.trim() || checking} className="inline-flex h-11 items-center rounded-lg border border-green bg-white px-5 text-[14px] font-bold whitespace-nowrap text-green hover:bg-green/10 disabled:border-ink/20 disabled:text-ink-soft" data-testid="voucher-apply">
+                {checking ? "Checking…" : "Apply"}
+              </button>
+            </div>
+          )}
+          {voucherError && (
+            <div className="mt-2 flex flex-wrap items-center gap-3" role="alert" data-testid="voucher-error">
+              <p className="text-[13px] font-semibold text-coral">{voucherError.message}</p>
+              {voucherError.signIn && !signedIn && <Suspense><AdvertiserLogin pendingCode={null} variant="button" autoOpen={false} /></Suspense>}
             </div>
           )}
           {voucher && <p className="mt-3 text-[13px] font-semibold text-green" data-testid="voucher-saving">You save {inr(discount)} with “{voucher.title}”.</p>}

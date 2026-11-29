@@ -19,23 +19,38 @@ page.setDefaultTimeout(30000);
 const phone = "9" + String(Math.floor(Math.random() * 1e9)).padStart(9, "0");
 const email = `tester+${phone}@example.com`;
 
-/* ---------- 0. admin creates a voucher ---------- */
+/* ---------- 0. admin: a voucher needs a title, a discount and one advertiser ---------- */
 const vTitle = `E2E Offer ${phone.slice(-5)}`;
-async function adminLogin() {
-  await ctx.clearCookies();
-  await page.goto(`${BASE}/login`);
-  await page.fill('input[name="username"]', "admin"); await page.fill('input[name="password"]', "Admin@12345");
-  await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login")), page.click('button[type="submit"]')]);
-  await page.goto(`${BASE}/admin/vouchers`);
+// the admin works in a separate browser context, so the advertiser stays signed in on `page`
+const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+const admin = await adminCtx.newPage();
+admin.setDefaultTimeout(30000);
+await admin.goto(`${BASE}/login`);
+await admin.fill('input[name="username"]', "admin"); await admin.fill('input[name="password"]', "Admin@12345");
+await Promise.all([admin.waitForURL((u) => !u.pathname.startsWith("/login")), admin.click('button[type="submit"]')]);
+await admin.goto(`${BASE}/admin/vouchers`);
+await admin.waitForSelector('[data-testid="advertiser-picker"]');
+await admin.click('[data-testid="voucher-form"] button[type="submit"]');
+await admin.waitForSelector("text=Title is required");
+ok("admin: a voucher without a title or an advertiser is rejected", (await admin.locator("text=Choose the advertiser this voucher is for").count()) === 1);
+/** Creates a voucher for the advertiser found by `search` (or the first advertiser not matching `notPhone`) and returns its code. */
+async function createVoucher(title, { search = "", notPhone = null } = {}) {
+  await admin.goto(`${BASE}/admin/vouchers`);
+  await admin.waitForSelector('[data-testid="advertiser-search"]');
+  await admin.waitForSelector('[data-testid^="advertiser-"][role="option"]');
+  if (search) {
+    await admin.fill('[data-testid="advertiser-search"]', search);
+    await admin.waitForFunction((q) => { const o = [...document.querySelectorAll('[role="option"]')]; return o.length > 0 && o.every((el) => el.textContent.includes(q)); }, search);
+  }
+  const option = notPhone ? admin.locator('[role="option"]').filter({ hasNotText: notPhone }).first() : admin.locator('[role="option"]').first();
+  const who = (await option.textContent()).trim();
+  await option.click();
+  await admin.waitForSelector('[data-testid="advertiser-chosen"]');
+  await admin.fill('input[name="title"]', title); await admin.fill('input[name="subtitle"]', "Automated test voucher"); await admin.fill('input[name="discountPct"]', "10");
+  await admin.click('[data-testid="voucher-form"] button[type="submit"]');
+  await admin.waitForSelector('[data-testid="voucher-form"] [data-testid="voucher-code"]');
+  return { code: (await admin.locator('[data-testid="voucher-form"] [data-testid="voucher-code"]').textContent()).trim(), who };
 }
-await adminLogin();
-await page.click('[data-testid="voucher-form"] button[type="submit"]');
-await page.waitForSelector("text=Title is required");
-ok("admin: empty voucher is rejected", true);
-await page.fill('input[name="title"]', vTitle); await page.fill('input[name="subtitle"]', "Automated test voucher"); await page.fill('input[name="discountPct"]', "10");
-await page.click('[data-testid="voucher-form"] button[type="submit"]');
-await page.waitForSelector(`tr:has-text("${vTitle}")`);
-ok("admin: voucher created and listed as active", (await page.locator(`tr:has-text("${vTitle}")`).textContent()).includes("Active"));
 await ctx.clearCookies();
 
 /* ---------- 1. map view ---------- */
@@ -140,19 +155,17 @@ const total3 = await page.locator('[data-testid="grand-total"]').textContent();
 ok(`3 months costs more than 1 month (${total1.trim()} → ${total3.trim()})`, total3 !== total1);
 await page.click('[data-testid="months-1"]');
 await page.waitForFunction((t) => document.querySelector('[data-testid="grand-total"]')?.textContent === t, total1);
-// voucher: listed, applies 10%, can be removed and re-applied
+// voucher codes are personal: without a sign-in the form asks for one instead of applying anything
 const num = (t) => Number(t.replace(/[^0-9]/g, ""));
-const vCard = page.locator(`[data-testid="voucher-section"] button:has-text("${vTitle}")`);
-ok("builder lists the admin's active voucher", (await vCard.count()) === 1);
-await vCard.click();
-await page.waitForSelector('[data-testid="discount-row"]');
-const totalV = await page.locator('[data-testid="grand-total"]').textContent();
-ok(`voucher lowers the grand total by about 10% (${total1.trim()} → ${totalV.trim()})`, Math.abs(num(totalV) - num(total1) * 0.9) <= 2, `${num(total1)} vs ${num(totalV)}`);
-ok("discount row names the voucher", (await page.locator('[data-testid="discount-row"]').textContent()).includes(vTitle));
-await page.click("text=Remove voucher");
-ok("removing the voucher restores the total", (await page.locator('[data-testid="grand-total"]').textContent()) === total1);
-await vCard.click();
-await page.waitForSelector('[data-testid="discount-row"]');
+const applyCode = async (c) => {
+  await page.fill('[data-testid="voucher-code-input"]', c);
+  await page.click('[data-testid="voucher-apply"]');
+  await page.waitForSelector('[data-testid="voucher-error"], [data-testid="voucher-applied"]');
+};
+ok("builder asks for a voucher code instead of listing vouchers", (await page.locator('[data-testid="voucher-code-input"]').count()) === 1 && (await page.locator('[data-testid^="voucher-"][aria-pressed]').count()) === 0);
+await applyCode("LOKY-ABC234");
+ok("signed-out visitor is asked to sign in before using a code", (await page.locator('[data-testid="voucher-error"]').textContent()).includes("Sign in with your mobile number") && (await page.locator('[data-testid="discount-row"]').count()) === 0);
+await page.fill('[data-testid="voucher-code-input"]', "");
 await page.screenshot({ path: `${SHOTS}/quote-builder.png`, fullPage: true });
 
 // validation keeps values
@@ -190,7 +203,7 @@ const docText = await page.locator('[data-testid="quotation-doc"]').textContent(
 const logoLoaded = await page.locator('[data-testid="quote-logo"] img').evaluate((i) => (i.complete && i.naturalWidth > 0) || new Promise((res) => { i.onload = () => res(true); i.onerror = () => res(false); setTimeout(() => res(false), 15000); })).catch(() => false);
 const logoInfo = logoLoaded === true ? "" : await page.evaluate(async () => { const i = document.querySelector('[data-testid="quote-logo"] img'); if (!i) return "no logo element on the cover"; const r = await fetch(i.src).catch((e) => ({ status: String(e) })); return `src=${i.getAttribute("src")} complete=${i.complete} naturalWidth=${i.naturalWidth} fetch=${r.status} type=${r.headers?.get("content-type")}`; });
 ok("cover shows the brand logo beside the company name", logoLoaded === true, logoInfo);
-ok("document shows the voucher and discount", (await page.locator('[data-testid="doc-discount"]').textContent()).includes(vTitle) && docText.includes("10% Off"));
+ok("a quotation without a voucher shows no discount", (await page.locator('[data-testid="doc-discount"]').count()) === 0);
 ok("document names the client company", docText.includes("Eyverse OOH Agency"));
 ok("document carries GST line and grand total", docText.includes("18% GST") && docText.includes("GRAND TOTAL"));
 ok("header shows the advertiser's name", (await page.locator("header").textContent()).includes("Abhinav"));
@@ -220,13 +233,67 @@ for (let i = 0; i < 5; i++) {
   await btn.click();
   await page.waitForTimeout(400);
 }
+// the advertiser is registered now, so the admin can find them and make vouchers for them
+const mine = await createVoucher(vTitle, { search: phone });
+ok(`admin: searching by mobile finds the advertiser and creates a voucher with a unique code (${mine.code})`, /^LOKY-[A-Z2-9]{6}$/.test(mine.code) && mine.who.includes(phone), `${mine.code} / ${mine.who}`);
+const myRow = admin.locator(`tr:has-text("${mine.code}")`);
+ok("admin: the list shows the code, the advertiser and Active", (await myRow.textContent()).includes(phone) && (await myRow.textContent()).includes("Abhinav Verma") && (await myRow.textContent()).includes("Active"));
+await myRow.locator('[data-testid="copy-code"]').click();
+ok("admin: the copy button puts the code on the clipboard", (await admin.evaluate(() => navigator.clipboard.readText())) === mine.code && (await myRow.locator('[data-testid="copy-code"]').textContent()).includes("Copied"));
+const spare = await createVoucher(`${vTitle} spare`, { search: phone });
+ok("admin: a second voucher for the same advertiser gets a different code", spare.code !== mine.code);
+const others = await createVoucher(`${vTitle} other`, { notPhone: phone });
+ok(`admin: a voucher for a different advertiser (${others.who.slice(0, 30)})`, others.code !== mine.code && !others.who.includes(phone));
+// the picker pages through a long advertiser list as it is scrolled
+await admin.goto(`${BASE}/admin/vouchers`);
+await admin.waitForSelector('[role="option"]');
+const firstPage = await admin.locator('[role="option"]').count();
+if (firstPage >= 20) {
+  await admin.locator('[role="listbox"]').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await admin.waitForFunction((n) => document.querySelectorAll('[role="option"]').length > n, firstPage).catch(() => {});
+  ok(`advertiser list loads more on scroll (${firstPage} → ${await admin.locator('[role="option"]').count()})`, (await admin.locator('[role="option"]').count()) > firstPage);
+} else console.log(`SKIP advertiser list paging (only ${firstPage} advertisers in this database)`);
+
 await page.goto(`${BASE}/quote/new`);
 await page.waitForSelector('[data-testid="line-00016"]');
+const totalA = await page.locator('[data-testid="grand-total"]').textContent();
+await applyCode("LOKY-ZZZZ99");
+ok("an unknown code is refused", (await page.locator('[data-testid="voucher-error"]').textContent()).includes("not valid"));
+await applyCode(others.code);
+ok("another advertiser's code is refused: this voucher is not for you", (await page.locator('[data-testid="voucher-error"]').textContent()).includes("This voucher is not for you") && (await page.locator('[data-testid="discount-row"]').count()) === 0);
+await applyCode(mine.code.toLowerCase());
+await page.waitForSelector('[data-testid="discount-row"]');
+const totalV = await page.locator('[data-testid="grand-total"]').textContent();
+ok(`the advertiser's own code lowers the grand total by about 10% (${totalA.trim()} → ${totalV.trim()})`, Math.abs(num(totalV) - num(totalA) * 0.9) <= 2, `${num(totalA)} vs ${num(totalV)}`);
+ok("discount row names the voucher", (await page.locator('[data-testid="discount-row"]').textContent()).includes(vTitle));
+await page.click("text=Remove voucher");
+ok("removing the voucher restores the total", (await page.locator('[data-testid="grand-total"]').textContent()) === totalA);
+await applyCode(mine.code);
+await page.waitForSelector('[data-testid="discount-row"]');
+await page.screenshot({ path: `${SHOTS}/quote-builder-voucher.png`, fullPage: true });
 ok("signed-in builder prefills the mobile number", (await page.inputValue('input[name="phone"]')) === phone);
 await Promise.all([page.waitForURL("**/orders/quotations/**"), page.click('button[type="submit"]:has-text("Generate quotation")')]);
 ok("signed-in advertiser gets the quotation directly", page.url().includes("created=1") && !page.url().includes("login=1"));
+await page.waitForSelector('[data-testid="quotation-doc"]');
+ok("document shows the voucher and discount", (await page.locator('[data-testid="doc-discount"]').textContent()).includes(vTitle) && (await page.locator('[data-testid="quotation-doc"]').textContent()).includes("10% Off"));
 await page.goto(`${BASE}/orders`);
 ok("two active quotations now", (await page.locator('[data-testid^="quote-"]').count()) >= 2);
+
+// one use only: the same code cannot be applied to a third quotation, and a forced submit is refused too
+await page.goto(`${BASE}/listing`);
+await page.waitForTimeout(1200);
+await page.locator('[data-testid="add-00015"]').first().click();
+await page.goto(`${BASE}/quote/new`);
+await page.waitForSelector('[data-testid="line-00015"]');
+await applyCode(mine.code);
+ok("a used voucher cannot be applied a second time", (await page.locator('[data-testid="voucher-error"]').textContent()).includes("already used") && (await page.locator('[data-testid="discount-row"]').count()) === 0);
+await page.locator('input[name="voucherCode"]').evaluate((el, c) => { el.value = c; }, mine.code);
+await page.click('button[type="submit"]:has-text("Generate quotation")');
+await page.waitForSelector('[role="alert"]:has-text("already used")');
+ok("the server refuses a used code even when the form is tampered with", page.url().includes("/quote/new"));
+await admin.goto(`${BASE}/admin/vouchers`);
+const usedRow = admin.locator(`tr:has-text("${mine.code}")`);
+ok("admin: the voucher now shows Used with the quotation number and can no longer be switched", (await usedRow.textContent()).includes("Used") && /LKY-Q\d+/.test(await usedRow.textContent()) && (await usedRow.locator('button:has-text("Mark")').count()) === 0);
 
 /* ---------- 7. sign out, come back through the header popup with mobile + OTP ---------- */
 await page.click('button:has-text("Sign out")');
@@ -246,20 +313,21 @@ await page.fill('[data-testid="login-dialog"] input[name="code"]', code2);
 await Promise.all([page.waitForURL("**/orders"), page.click('[data-testid="login-dialog"] button:has-text("Verify")')]);
 ok("returning advertiser signs in from the home page and lands on Orders", page.url().endsWith("/orders"));
 
-/* ---------- 8. admin deactivates, then deletes the voucher ---------- */
-await adminLogin();
-const row = page.locator(`tr:has-text("${vTitle}")`);
-ok("admin sees the voucher was used once", (await row.textContent()).includes("1 quotation"));
-await row.locator('button:has-text("Mark inactive")').click();
-await page.waitForSelector(`tr:has-text("${vTitle}") button:has-text("Mark active")`);
-ok("admin marked the voucher inactive", (await page.locator(`tr:has-text("${vTitle}")`).textContent()).includes("Inactive"));
+/* ---------- 8. admin switches the spare voucher off, then deletes the test vouchers ---------- */
+await admin.goto(`${BASE}/admin/vouchers`);
+const spareRow = admin.locator(`tr:has-text("${spare.code}")`);
+await spareRow.locator('button:has-text("Mark inactive")').click();
+await admin.waitForSelector(`tr:has-text("${spare.code}") button:has-text("Mark active")`);
+ok("admin marked the spare voucher inactive", (await spareRow.textContent()).includes("Inactive"));
 await page.goto(`${BASE}/quote/new`);
-await page.waitForSelector('[data-testid="voucher-section"]');
-ok("inactive voucher is hidden from the builder", (await page.locator(`[data-testid="voucher-section"] button:has-text("${vTitle}")`).count()) === 0);
-await page.goto(`${BASE}/admin/vouchers`);
-await page.locator(`tr:has-text("${vTitle}")`).locator('button:has-text("Delete")').click();
-await page.locator(`tr:has-text("${vTitle}")`).waitFor({ state: "detached" });
-ok("admin deleted the voucher", true);
+await page.waitForSelector('[data-testid="voucher-code-input"]');
+await applyCode(spare.code);
+ok("an inactive voucher is refused", (await page.locator('[data-testid="voucher-error"]').textContent()).includes("not valid"));
+for (const c of [spare.code, others.code, mine.code]) {
+  await admin.locator(`tr:has-text("${c}")`).locator('button:has-text("Delete")').click();
+  await admin.locator(`tr:has-text("${c}")`).waitFor({ state: "detached" });
+}
+ok("admin deleted the test vouchers", true);
 
 await browser.close();
 console.log(`\n${pass}/${pass + fail} checks passed`);

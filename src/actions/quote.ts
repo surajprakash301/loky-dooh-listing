@@ -37,6 +37,16 @@ export async function quoteLinesAction(codes: string[], months: number, slotSeco
   return quotes.quoteLines(parsed.data.codes, parsed.data.months, parsed.data.slotSeconds);
 }
 
+/** The quotation form's "Apply": is this code valid for the signed-in advertiser right now? */
+export async function checkVoucherAction(code: string): Promise<{ ok: true; voucher: quotes.VoucherView } | { ok: false; error: string; signIn?: boolean }> {
+  const session = await getSession();
+  try {
+    return { ok: true, voucher: await quotes.checkVoucher(String(code ?? "").slice(0, 24), session) };
+  } catch (e) {
+    return { ok: false, error: messageOf(e), signIn: session?.role !== "customer" };
+  }
+}
+
 export async function createQuotationAction(_: ActionState, fd: FormData): Promise<ActionState> {
   const parsed = quoteSchema.safeParse(toObject(fd));
   if (!parsed.success) return failed(fd, fieldErrors(parsed.error));
