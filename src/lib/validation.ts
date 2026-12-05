@@ -248,3 +248,21 @@ export const voucherSchema = z.object({
   discountPct: z.coerce.number().gt(0, "Enter a discount above 0%").max(90, "At most 90%"),
   userId: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number({ message: "Choose the advertiser this voucher is for" }).int().positive()),
 });
+
+/* ---------- bookings (an order placed from a quotation) + employee codes ---------- */
+export const bookingSchema = z.object({
+  quotationId: z.coerce.number().int().positive(),
+  method: z.enum(["request", "online"], { message: "Choose how you want to book" }),
+  startDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date your campaign starts"),
+  name: z.string().trim().min(2, "Enter a contact name").max(120),
+  phone: PHONE,
+  email: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().trim().email("Not a valid email").max(191).optional()),
+  employeeCode: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().trim().max(32).optional()),
+  acceptedTerms: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
+  expectedTotal: z.coerce.number().int().positive(),
+});
+
+export const employeeCodeSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9-]{2,31}$/, "Use 3 to 32 capital letters, digits or hyphens"),
+  name: z.string().trim().min(2, "Enter the team member's name").max(80),
+});

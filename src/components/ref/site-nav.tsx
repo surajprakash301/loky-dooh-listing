@@ -21,7 +21,8 @@ function Chevron() {
   );
 }
 
-export function SiteNav() {
+export function SiteNav({ tone = "light" }: { tone?: "light" | "dark" }) {
+  const dark = tone === "dark";
   const pathname = usePathname();
   const view = useSearchParams().get("view");
   const [open, setOpen] = useState<string | null>(null);
@@ -41,10 +42,10 @@ export function SiteNav() {
   }, [open]);
 
   return (
-    <nav ref={root} aria-label="Primary" className="scrollbar-hide flex min-w-0 flex-1 items-center gap-1 overflow-x-auto min-[1100px]:absolute min-[1100px]:left-1/2 min-[1100px]:w-max min-[1100px]:flex-none min-[1100px]:-translate-x-1/2 min-[1100px]:overflow-visible">
+    <nav ref={root} aria-label="Primary" className={`scrollbar-hide flex min-w-0 flex-1 items-center gap-1 overflow-x-auto min-[1100px]:absolute min-[1100px]:left-1/2 min-[1100px]:w-max min-[1100px]:flex-none min-[1100px]:-translate-x-1/2 min-[1100px]:overflow-visible ${dark ? "min-[1100px]:top-1/2 min-[1100px]:-translate-y-1/2" : ""}`}>
       {MENUS.map((m) => {
         const active = m.id === activeId;
-        const cls = `flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-[14px] font-semibold leading-[1.2] transition-colors hover:bg-[#f3f5f7] ${active ? "text-lk" : "text-[#212121]"}`;
+        const cls = `flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-[14px] font-semibold leading-[1.2] transition-colors ${dark ? "hover:bg-white/10" : "hover:bg-[#f3f5f7]"} ${active ? "text-lk" : dark ? "text-white" : "text-[#212121]"}`;
         if (!m.items) return <Link key={m.id} href={m.href!} aria-current={active ? "page" : undefined} className={cls}>{m.label}</Link>;
         const expanded = open === m.id;
         return (

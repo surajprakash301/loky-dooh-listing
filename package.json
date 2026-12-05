@@ -15,13 +15,15 @@
     "db:reset": "npm run db:sync -- --force && npm run db:seed",
     "db:import-sites": "npx tsx scripts/import-lokymedia.ts",
     "db:migrate-voucher-codes": "node --env-file=.env.local --import tsx scripts/migrate-voucher-codes.ts",
+    "db:migrate-orders": "node --env-file=.env.local --import tsx scripts/migrate-orders.ts",
     "db:reseed-sites": "node --env-file=.env.local --import tsx scripts/reseed-sites.ts",
     "deploy:vercel": "bash scripts/deploy-vercel-neon.sh",
     "e2e": "node e2e/onboarding-flow.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "e2e:edge": "node e2e/auth-and-admin-edges.mjs && node e2e/rep-and-files-edges.mjs",
     "e2e:quote": "node e2e/quote-flow.mjs",
-    "e2e:all": "npm run e2e && npm run e2e:edge && npm run e2e:agency && npm run e2e:quote",
+    "e2e:all": "npm run e2e && npm run e2e:edge && npm run e2e:agency && npm run e2e:quote && npm run e2e:booking",
+    "e2e:booking": "node e2e/booking-flow.mjs",
     "e2e:agency": "node e2e/agency-flow.mjs"
   },
   "dependencies": {

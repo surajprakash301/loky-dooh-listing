@@ -169,7 +169,7 @@ export async function createQuotation(d: { name: string; email: string; phone: s
   return { quotation, user, created };
 }
 
-const ITEM_INCLUDE = [{ association: "logo" }, { model: CustomerQuotationItem, as: "items", include: [{ model: Billboard, as: "billboard", include: [{ association: "media", include: ["file"] }, { association: "category" }] }] }];
+export const ITEM_INCLUDE = [{ association: "logo" }, { model: CustomerQuotationItem, as: "items", include: [{ model: Billboard, as: "billboard", include: [{ association: "media", include: ["file"] }, { association: "category" }] }] }];
 
 export async function listMyQuotations(userId: number) {
   const rows = await CustomerQuotation.findAll({ where: { userId }, include: ITEM_INCLUDE, order: [["createdAt", "DESC"]] });

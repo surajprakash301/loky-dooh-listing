@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 type Props = {
   /** a code was already issued (cookie present): open straight on the code step */
   pendingCode: string | null;
-  /** header colour scheme */
+  /** header colour scheme: true on the dark home-page header */
   light?: boolean;
   /** render only the popup (no trigger), opened by `?login=1` */
   triggerless?: boolean;
@@ -61,7 +61,7 @@ export function AdvertiserLogin({ pendingCode, light = false, triggerless = fals
   return (
     <>
       {!triggerless && variant === "icon" && (
-        <button type="button" onClick={() => setOpen(true)} aria-label="Sign in" title="Sign in" className="grid size-9 shrink-0 place-items-center rounded-full border border-lk text-lk hover:bg-lk/10" data-testid="open-login">
+        <button type="button" onClick={() => setOpen(true)} aria-label="Sign in" title="Sign in" className={cn("grid size-9 shrink-0 place-items-center rounded-full border", light ? "border-[#05df72] text-[#05df72] hover:bg-white/10" : "border-lk text-lk hover:bg-lk/10")} data-testid="open-login">
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="8" r="3.6" />
             <path d="M5 20c.8-3.6 3.6-5.4 7-5.4s6.2 1.8 7 5.4" />

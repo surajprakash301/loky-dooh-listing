@@ -4,6 +4,7 @@
 import { sequelize } from "../src/db/models";
 import "../src/db/agency-models";
 import "../src/db/quote-models";
+import "../src/db/order-models";
 
 async function main() {
   const force = process.argv.includes("--force");

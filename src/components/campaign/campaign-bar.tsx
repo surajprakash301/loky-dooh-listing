@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { quoteLinesAction } from "@/actions/quote";
 import { campaign, useCampaign } from "@/lib/campaign-store";
@@ -14,7 +15,9 @@ import type { QuoteLine } from "@/services/quotes";
  */
 export function CampaignBar() {
   const codes = useCampaign();
-  const visible = codes.length > 0;
+  const pathname = usePathname();
+  // Booking and placed orders are about a finished quotation, not the draft, and the bar would cover their forms.
+  const visible = codes.length > 0 && !pathname.endsWith("/book") && !pathname.startsWith("/orders/placed");
   const [lines, setLines] = useState<QuoteLine[]>([]);
   const key = codes.join(",");
 

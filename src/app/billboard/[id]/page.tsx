@@ -7,16 +7,32 @@ import { ExecutionDetails, LokyLabSection, WhatsappBanner } from "@/components/d
 import { Breadcrumb } from "@/components/site/breadcrumb";
 import { SearchBar } from "@/components/site/search-bar";
 import { CampaignBar } from "@/components/campaign/campaign-bar";
+import { JsonLd } from "@/components/site/json-ld";
 import { SiteHeader } from "@/components/site/site-header";
+import { breadcrumbJsonLd, LISTING_PATH, screenPath } from "@/lib/site";
 import { TIER_LABEL } from "@/lib/domain";
 import { formatImpressions, formatINR } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { getPublicBillboard, headlinePrice, mediaUrls } from "@/services/catalog";
+import { bestRate, getPublicBillboard, headlinePrice, mediaUrls } from "@/services/catalog";
 
 export async function generateMetadata(props: PageProps<"/billboard/[id]">): Promise<Metadata> {
   const { id } = await props.params;
   const b = await getPublicBillboard(id);
-  return { title: b ? `${b.name} #${b.code} — Loky Media` : "Billboard — Loky Media" };
+  if (!b) return { title: "Screen not found | LOKY MEDIA", robots: { index: false } };
+  const tech = b.screenType.toUpperCase();
+  const month = bestRate(b, "month");
+  const day = bestRate(b, "day");
+  const rate = month
+    ? ` From ${formatINR(month.offer)} per month for a ${month.slotSeconds}-second ad slot, excluding GST.`
+    : day
+      ? ` From ${formatINR(day.offer)} per day for a ${day.slotSeconds}-second ad slot, excluding GST.`
+      : "";
+  return {
+    // The code keeps two screens on the same road from sharing a title.
+    title: `${tech} Billboard, ${b.locality}, ${b.city} (${b.code}) | LOKY MEDIA`,
+    description: `Advertise on this ${Number(b.widthFt)}×${Number(b.heightFt)} ft ${tech} screen in ${b.locality}, ${b.city}.${rate}`,
+    alternates: { canonical: screenPath(b.code) },
+  };
 }
 
 const inr = (n: number) => formatINR(n, { space: true });
@@ -67,6 +83,15 @@ export default async function BillboardPage(props: PageProps<"/billboard/[id]">)
 
   return (
     <>
+      <JsonLd
+        graph={[
+          breadcrumbJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Digital billboards in Patna", path: LISTING_PATH },
+            { name: crumb, path: screenPath(b.code) },
+          ]),
+        ]}
+      />
       <SiteHeader variant="detail" />
       <CampaignBar />
 

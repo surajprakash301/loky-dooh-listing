@@ -1,10 +1,19 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ListingView, type ViewMode } from "@/components/listing/listing-view";
 import { CampaignBar } from "@/components/campaign/campaign-bar";
+import { JsonLd } from "@/components/site/json-ld";
 import { SiteHeader } from "@/components/site/site-header";
+import { absoluteUrl, breadcrumbJsonLd, LISTING_PATH, screenPath } from "@/lib/site";
 import { listPublicBillboards, toCard } from "@/services/catalog";
 
-export const metadata = { title: "All DOOH Billboards — Loky Media" };
+export const metadata: Metadata = {
+  title: "LED Billboards in Patna: Locations & Rates | LOKY MEDIA",
+  description:
+    "See LOKY's digital billboards in Patna. Compare locations, screen sizes, daily reach and rates, then add screens to your campaign and get a quotation.",
+  // Filtered views are the same page, so they all count towards this address.
+  alternates: { canonical: LISTING_PATH },
+};
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
@@ -22,6 +31,18 @@ export default async function ListingPage(props: PageProps<"/listing">) {
 
   return (
     <>
+      <JsonLd
+        graph={[
+          breadcrumbJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Digital billboards in Patna", path: LISTING_PATH },
+          ]),
+          {
+            "@type": "ItemList",
+            itemListElement: rows.map((row, index) => ({ "@type": "ListItem", position: index + 1, url: absoluteUrl(screenPath(row.code)) })),
+          },
+        ]}
+      />
       <SiteHeader variant="listing" />
       <CampaignBar />
 
